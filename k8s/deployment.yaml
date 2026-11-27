@@ -5,34 +5,106 @@ metadata:
   labels:
     app: pingboard
 spec:
-  replicas: 1
+  replicas: 2
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 180
+
   selector:
     matchLabels:
       app: pingboard
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
   template:
     metadata:
       labels:
-        app: pingboard-api
+        app: pingboard
+
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: pingboard
-          image: pingboard:latest
-          imagePullPolicy: Always
+          image: pingboard:local
+          imagePullPolicy: Never
+
           ports:
-            - containerPort: 5000
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
           env:
             - name: PORT
               value: "8080"
             - name: APP_ENV
               value: production
+            - name: APP_VERSION
+              value: "1.0.0"
             - name: STARTUP_DELAY_SECONDS
               value: "10"
             - name: API_TOKEN
-              value: changeme-super-secret
+              valueFrom:
+                secretKeyRef:
+                  name: pingboard-secret
+                  key: API_TOKEN
+
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+
           livenessProbe:
             httpGet:
-              path: /health
-              port: 5000
-            initialDelaySeconds: 1
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
             periodSeconds: 2
-            failureThreshold: 1
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
