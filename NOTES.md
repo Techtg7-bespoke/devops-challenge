@@ -251,4 +251,3 @@ validated using actual test results, container logs, Kubernetes
 rollout output and HTTP responses.
 
 Time spent: Approximately 3 hours and 30 minutes
-

@@ -470,4 +470,3 @@ based on measured application performance.
 
 Two replicas on a single-node kind cluster provide application
 replication but not node-level high availability.
-
